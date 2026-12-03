@@ -1,5 +1,6 @@
 package tn.fst.achat.product.repositories;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,6 +17,10 @@ public interface ProduitRepository extends JpaRepository<Produit, Long> {
     @Override
     @EntityGraph(attributePaths = "categorieProduit")
     Optional<Produit> findById(Long id);
+
+    /** Used by other services (facture-service) to load several products in one call. */
+    @EntityGraph(attributePaths = "categorieProduit")
+    List<Produit> findByIdProduitIn(Collection<Long> ids);
 
     /** Search box + filters: every parameter is optional. */
     @Query("""

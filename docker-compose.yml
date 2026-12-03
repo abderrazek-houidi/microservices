@@ -175,6 +175,20 @@ services:
       mysql:
         condition: service_healthy
 
+  facture-service:
+    <<: *spring-service
+    build: ./facture-service
+    deploy:
+      replicas: 1
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8085/actuator/health"]
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+
 volumes:
   mysql-data:
   axon-data:

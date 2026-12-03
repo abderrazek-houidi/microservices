@@ -52,6 +52,12 @@ public class ProduitRestController {
                 .toList();
     }
 
+    @GetMapping("/batch")
+    @Operation(summary = "Several products by id (internal use by facture-service, no stock lookup)")
+    public List<ProduitResponse> getProduitsByIds(@RequestParam List<Long> ids) {
+        return produitService.retrieveProduits(ids).stream().map(p -> toResponse(p, null)).toList();
+    }
+
     @GetMapping("/{produitId}")
     @RateLimiter(name = "productApi")
     @Operation(summary = "Get a product with its stock (fetched from stock-service, protected by Resilience4j)")
