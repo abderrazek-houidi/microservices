@@ -210,7 +210,7 @@ const SCENARIOS = [
   },
   {
     id: 'loadbalancing', group: 'Load balancing', title: 'Spring Cloud LoadBalancer between replicas',
-    proves: 'Requests are spread round robin between the 2 replicas of product-service and stock-service, through the gateway and through Feign.',
+    proves: 'Requests are spread round robin between the 2 replicas of stock-service, both from the gateway and from product-service through OpenFeign.',
     async run(out) {
       const n = 20;
       out.step(`Sending ${n} requests to each service (X-Instance header tells which replica answered)…`);
@@ -219,7 +219,7 @@ const SCENARIOS = [
       for (let i = 0; i < n; i++) { stock.push((await get('/api/stocks/1')).instance); await sleep(60); }
       const p = countBy(prod).map(([k, v]) => [k, v]);
       const s = countBy(stock).map(([k, v]) => [k, v]);
-      out.bars('Gateway → product-service', p);
+      out.bars(`Gateway → product-service (${p.length} replica)`, p);
       out.bars('Gateway → stock-service', s);
       out.step('Measuring Feign calls product-service → stock-service with Prometheus (waits for 2 scrapes)…');
       await sleep(6000);
@@ -230,13 +230,13 @@ const SCENARIOS = [
       const f = Object.keys(after).sort().map((k) => [k, Math.round(after[k] - (before[k] || 0))]).filter(([, v]) => v > 0);
       out.bars('product-service → stock-service (OpenFeign)', f);
       const fTotal = f.reduce((a, [, v]) => a + v, 0);
-      const pass = balanced(p, n) && balanced(s, n) && balanced(f, Math.max(fTotal, 1));
-      return { pass, summary: `product ${p.map(([, v]) => v).join('/')}, stock ${s.map(([, v]) => v).join('/')}, Feign ${f.map(([, v]) => v).join('/')}` };
+      const pass = balanced(s, n) && balanced(f, Math.max(fTotal, 1));
+      return { pass, summary: `gateway → stock ${s.map(([, v]) => v).join('/')}, Feign → stock ${f.map(([, v]) => v).join('/')} (product-service: ${p.length} replica)` };
     },
   },
   {
     id: 'ratelimiter', group: 'Resilience', title: 'Rate limiter: 5 requests / second',
-    proves: 'Resilience4j RateLimiter on GET /produits/{id}: extra requests are rejected with HTTP 429 (limit applies per replica).',
+    proves: 'Resilience4j RateLimiter on GET /produits/{id}: 5 requests per second per instance, extra requests are rejected with HTTP 429.',
     async run(out) {
       out.step('Firing 20 requests at the same time…');
       const rs = await Promise.all(Array.from({ length: 20 }, () => get('/api/produits/1')));
@@ -246,7 +246,7 @@ const SCENARIOS = [
       out.bars('Responses', [['200 accepted', ok, 'ok'], ['429 rate limited', limited, 'bad']]);
       // A burst can straddle the 1 s refresh and get two windows of permits: what matters is that extra requests are rejected.
       const pass = limited > 0 && ok >= 5;
-      return { pass, summary: `${ok} accepted, ${limited} rejected (5 / s per replica × 2 replicas)` };
+      return { pass, summary: `${ok} accepted, ${limited} rejected with HTTP 429 (limit 5 / s per instance)` };
     },
   },
   {

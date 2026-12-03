@@ -27,7 +27,7 @@ for r in json.load(sys.stdin)["data"]["result"]:
     print(r["metric"]["instance"], int(float(r["value"][1])))'
 }
 
-echo "1) Gateway -> product-service ($N x GET /api/produits/1)"
+echo "1) Gateway -> product-service ($N x GET /api/produits/1)   [1 replica: all on the same instance]"
 count_instances "$GATEWAY/api/produits/1"
 
 echo
@@ -45,5 +45,5 @@ join <(echo "$before" | sort) <(echo "$after" | sort) \
   | awk '{printf "    %-45s %3d calls\n", $1, $3 - $2}'
 
 echo
-echo "Expected: requests spread evenly (round robin) between the instances of each service."
+echo "Expected: stock-service (2 replicas) gets an even split (round robin), from the gateway and from Feign."
 echo "Grafana: http://localhost:3000/d/achat-overview (row 'Load balancing')"

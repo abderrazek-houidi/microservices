@@ -23,6 +23,7 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 | Component | URL | Notes |
 |---|---|---|
 | API Gateway | http://localhost:8080 | Single entry point (`/api/**`) |
+| **Frontend** | http://localhost:4200 | Angular app (CRUD, search box and filters on every list) |
 | **Test Lab** | http://localhost:8080/lab/ | Runs every test scenario with visual results |
 | Swagger UI (all services) | http://localhost:8080/swagger-ui.html | Aggregated by the gateway |
 | Eureka dashboard | http://localhost:8761 | Registered instances |
@@ -37,7 +38,7 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 
 | Service | Port | Replicas | Gateway paths | Database | Calls (OpenFeign) |
 |---|---|---|---|---|---|
-| product-service | 8081 | 2 | `/api/produits`, `/api/categories-produits`, `/api/cqrs` | product_db | stock-service |
+| product-service | 8081 | 1 | `/api/produits`, `/api/categories-produits`, `/api/cqrs` | product_db | stock-service |
 | stock-service | 8083 | 2 | `/api/stocks` | stock_db | - |
 | fournisseur-service | 8084 | 1 | `/api/fournisseurs`, `/api/secteurs-activite` | fournisseur_db | - |
 | facture-service | 8085 | 1 | `/api/facture` | facture_db | product-service, fournisseur-service |
@@ -67,6 +68,24 @@ service that owns the data; the gateway keeps their old URLs so the frontend is 
 Every call to another service goes through a `RemoteServices` / `StockIntegrationService` class
 protected by Retry + CircuitBreaker with a fallback. Every response carries an `X-Instance` header
 with the instance that served it.
+
+## Frontend
+
+Angular 21 + Angular Material, served by nginx on http://localhost:4200. nginx forwards `/api/**`
+to the API Gateway, so the browser talks to a single origin (no CORS).
+
+Every list page has a search box and filters (`frontend/src/app/shared/components/filter-bar.ts`):
+
+| Page | Search | Filters |
+|---|---|---|
+| Products | code, label | category, stock, price range |
+| Stocks | label | quantity range, below minimum only |
+| Suppliers | code, name | category |
+| Invoices | id, amount | cancelled, creation date range, amount range |
+| Payments | - | settled, date range, amount paid range (+ invoice id) |
+| Operators, categories, business sectors | name / code / label | - |
+
+Development server: `cd frontend && npm ci && npm start` (proxies `/api` to http://localhost:8080).
 
 ## Test Lab
 
@@ -162,9 +181,9 @@ Reset: `DELETE /api/chaos/stock`, `DELETE /api/chaos/product/network`, `docker c
 
 Business rules (checked by the aggregate): price > 0, stock can never go negative, a product
 with stock left cannot be deleted. `GET /api/cqrs/products/{id}/events` returns the full event
-history from Axon Server. With 2 replicas, Axon Server routes commands and queries to either
-instance, and the projection position is stored in MySQL (`token_entry`), so each event is
-projected exactly once.
+history from Axon Server. When product-service is scaled to several instances, Axon Server routes
+commands and queries to any of them, and the projection position is stored in MySQL
+(`token_entry`), so each event is projected exactly once.
 
 ```bash
 scripts/cqrs-test.sh     # 10 checks, end to end through the gateway
@@ -189,17 +208,14 @@ Grafana dashboards (http://localhost:3000, admin / admin):
 
 ## Load balancing
 
-product-service and stock-service run 2 replicas each. Spring Cloud LoadBalancer (round robin)
-spreads the traffic in two places: in the gateway (`lb://` routes) and in OpenFeign clients.
+stock-service runs 2 replicas. Spring Cloud LoadBalancer (round robin) spreads the traffic in two
+places: in the gateway (`lb://` routes) and in the OpenFeign client of product-service.
 
 ```bash
 scripts/load-balancing-test.sh 20
 ```
 
 ```
-1) Gateway -> product-service (20 x GET /api/produits/1)
-    product-service:1e04973f6ede:8081               10 requests
-    product-service:e9c3752b641b:8081               10 requests
 2) Gateway -> stock-service (20 x GET /api/stocks/1)
     stock-service:59fa6e674d81:8083                 10 requests
     stock-service:e8cec354d60a:8083                 10 requests
@@ -208,8 +224,13 @@ scripts/load-balancing-test.sh 20
     stock-service:e8cec354d60a:8083                 10 calls
 ```
 
-To add more replicas: `docker compose up -d --scale stock-service=3` (registered in Eureka and
-scraped by Prometheus automatically).
+Any service can be scaled the same way, e.g. `docker compose up -d --scale product-service=2`
+(new instances register in Eureka and are scraped by Prometheus automatically).
+
+### Memory
+
+Every JVM is capped (`-Xmx256m`, see `JAVA_TOOL_OPTIONS` in `docker-compose.yml`) so the whole
+stack runs in about 4 GB of Docker memory.
 
 ## Project structure
 
@@ -224,6 +245,7 @@ fournisseur-service/ suppliers, supplier details, business sectors
 facture-service/    invoices; prices lines via product-service, checks suppliers
 reglement-service/  payments, revenue, recovery rate; checks invoices
 operateur-service/  operators (BCrypt passwords) and their invoices
+frontend/           Angular app served by nginx, /api proxied to the gateway
 monitoring/         Prometheus scrape config, Grafana provisioning + dashboards
 scripts/            test scripts (load balancing, CQRS)
 mysql/init.sql      creates one database per service
