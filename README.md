@@ -105,6 +105,40 @@ Reset: `DELETE /api/chaos/stock`, `DELETE /api/chaos/product/network`, `docker c
 | Dependency back after failures | Circuit breaker goes OPEN, then HALF_OPEN, then CLOSED automatically |
 | Config server not ready at startup | Clients retry (`spring.cloud.config.fail-fast` + retry) |
 
+## CQRS with Axon (product-service)
+
+```
+ POST/PUT/DELETE /api/cqrs/products           GET /api/cqrs/products[/{id}]
+            |                                              |
+       CommandGateway                                 QueryGateway
+            v                                              v
+  ProductAggregate (@CommandHandler:              ProductProjection (@QueryHandler)
+  business rules) --apply()--> events                      ^
+            |                                              | reads
+            v                                              |
+     Axon Server (event store) --events--> ProductProjection (@EventHandler) --> MySQL product_view
+```
+
+| Part | Class | Package `tn.fst.achat.product.cqrs` |
+|---|---|---|
+| Commands | `CreateProductCommand`, `UpdateProductCommand`, `UpdateProductStockCommand`, `DeleteProductCommand` | `commands` |
+| Events | `ProductCreatedEvent`, `ProductUpdatedEvent`, `ProductStockUpdatedEvent`, `ProductDeletedEvent` | `events` |
+| Aggregate | `ProductAggregate` (event sourced: state rebuilt from its events) | `aggregate` |
+| Projection | `ProductProjection` (`@EventHandler` + `@QueryHandler`), read model `ProductView` | `projection`, `queries` |
+| REST | `ProductCommandController` (write), `ProductQueryController` (read) | `api` |
+
+Business rules (checked by the aggregate): price > 0, stock can never go negative, a product
+with stock left cannot be deleted. `GET /api/cqrs/products/{id}/events` returns the full event
+history from Axon Server. With 2 replicas, Axon Server routes commands and queries to either
+instance, and the projection position is stored in MySQL (`token_entry`), so each event is
+projected exactly once.
+
+```bash
+scripts/cqrs-test.sh     # 10 checks, end to end through the gateway
+```
+
+Axon Server dashboard: http://localhost:8024
+
 ## Monitoring
 
 | Tool | What it shows | Where it is configured |
@@ -158,7 +192,7 @@ facture-service/    invoices; prices lines via product-service, checks suppliers
 reglement-service/  payments, revenue, recovery rate; checks invoices
 operateur-service/  operators (BCrypt passwords) and their invoices
 monitoring/         Prometheus scrape config, Grafana provisioning + dashboards
-scripts/            test scripts (load balancing)
+scripts/            test scripts (load balancing, CQRS)
 mysql/init.sql      creates one database per service
 docker-compose.yml  full stack
 ```
