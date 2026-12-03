@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # Every instance registered in Eureka is discovered automatically,
+  # so new services and extra replicas are scraped without editing this file.
+  - job_name: microservices
+    metrics_path: /actuator/prometheus
+    eureka_sd_configs:
+      - server: http://eureka-server:8761/eureka
+        refresh_interval: 10s
+    relabel_configs:
+      - source_labels: [__meta_eureka_app_instance_metadata_prometheus_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_eureka_app_name]
+        target_label: service
+      - source_labels: [__meta_eureka_app_instance_id]
+        target_label: instance
+
+  # Eureka does not register itself, so it is scraped statically.
+  - job_name: eureka-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["eureka-server:8761"]
+        labels:
+          service: EUREKA-SERVER
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

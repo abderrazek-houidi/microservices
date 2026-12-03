@@ -1,0 +1,134 @@
+name: achat-microservices
+
+# Shared settings for every Spring service.
+x-spring-service: &spring-service
+  restart: unless-stopped
+  environment: &spring-env
+    EUREKA_URL: http://eureka-server:8761/eureka/
+    CONFIG_SERVER_URL: http://config-server:8888
+    ZIPKIN_URL: http://zipkin:9411/api/v2/spans
+    TZ: Africa/Tunis
+
+x-spring-healthcheck: &spring-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 40s
+
+services:
+  # ---------------------------------------------------------------- infrastructure
+  mysql:
+    image: mysql:8.4.13
+    container_name: mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_USER: ${DB_USERNAME:-achat_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-achat_pass}
+      TZ: Africa/Tunis
+    ports:
+      - "3307:3306"   # 3307 on the host to avoid clashing with a local MySQL
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  axonserver:
+    image: axoniq/axonserver:2025.2.14
+    container_name: axonserver
+    restart: unless-stopped
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+    ports:
+      - "8024:8024"   # dashboard
+      - "8124:8124"   # gRPC
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+
+  zipkin:
+    image: openzipkin/zipkin:3.6.1
+    container_name: zipkin
+    restart: unless-stopped
+    ports:
+      - "9411:9411"
+
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.4.16
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ---------------------------------------------------------------- spring cloud
+  eureka-server:
+    <<: *spring-service
+    build: ./eureka-server
+    container_name: eureka-server
+    environment:
+      TZ: Africa/Tunis
+    ports:
+      - "8761:8761"
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8761/actuator/health"]
+
+  config-server:
+    <<: *spring-service
+    build: ./config-server
+    container_name: config-server
+    environment:
+      <<: *spring-env
+      CONFIG_REPO_LOCATION: file:/config-repo/
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./config-repo:/config-repo:ro
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8888/actuator/health"]
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  api-gateway:
+    <<: *spring-service
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+    depends_on:
+      config-server:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
+  axon-data:
+  axon-events:
+  grafana-data:
