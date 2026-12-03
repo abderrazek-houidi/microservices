@@ -27,6 +27,7 @@
         <module>fournisseur-service</module>
         <module>facture-service</module>
         <module>reglement-service</module>
+        <module>operateur-service</module>
     </modules>
 
     <properties>
