@@ -24,6 +24,7 @@
         <module>api-gateway</module>
         <module>product-service</module>
         <module>stock-service</module>
+        <module>fournisseur-service</module>
     </modules>
 
     <properties>
