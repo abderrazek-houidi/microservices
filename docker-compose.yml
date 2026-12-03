@@ -133,6 +133,20 @@ services:
 
   # ---------------------------------------------------------------- business services
   # No container_name / host port: each service runs 2 replicas behind the gateway.
+  product-service:
+    <<: *spring-service
+    build: ./product-service
+    deploy:
+      replicas: 2
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+
   stock-service:
     <<: *spring-service
     build: ./stock-service

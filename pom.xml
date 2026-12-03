@@ -22,6 +22,7 @@
         <module>config-server</module>
         <module>eureka-server</module>
         <module>api-gateway</module>
+        <module>product-service</module>
         <module>stock-service</module>
     </modules>
 
