@@ -105,6 +105,45 @@ Reset: `DELETE /api/chaos/stock`, `DELETE /api/chaos/product/network`, `docker c
 | Dependency back after failures | Circuit breaker goes OPEN, then HALF_OPEN, then CLOSED automatically |
 | Config server not ready at startup | Clients retry (`spring.cloud.config.fail-fast` + retry) |
 
+## Monitoring
+
+| Tool | What it shows | Where it is configured |
+|---|---|---|
+| Micrometer | Metrics of every service (`/actuator/prometheus`), custom counters `achat.stock.fallbacks` and `achat.remote.fallbacks` | `micrometer-registry-prometheus` in each `pom.xml`, `management.*` in `config-repo/application.yml` |
+| Prometheus | Scrapes every instance found in Eureka (new replicas are picked up automatically) | `monitoring/prometheus/prometheus.yml` (`eureka_sd_configs`) |
+| Grafana | 3 provisioned dashboards (loaded at startup) | `monitoring/grafana/` |
+| Zipkin | One trace per request across gateway and services (Feign calls included) | `micrometer-tracing-bridge-brave`, `management.tracing.*` |
+
+Grafana dashboards (http://localhost:3000, admin / admin):
+
+- **Achat - Microservices overview**: instances up, traffic, p95 latency, HTTP status, requests per replica (load balancing), database connections, JVM
+- **Achat - Resilience (Resilience4j)**: circuit breaker state timeline (CLOSED / HALF_OPEN / OPEN), failure rate, retries, rate limiter, fallbacks by reason
+- **JVM (Micrometer)**: community dashboard 4701
+
+## Load balancing
+
+product-service and stock-service run 2 replicas each. Spring Cloud LoadBalancer (round robin)
+spreads the traffic in two places: in the gateway (`lb://` routes) and in OpenFeign clients.
+
+```bash
+scripts/load-balancing-test.sh 20
+```
+
+```
+1) Gateway -> product-service (20 x GET /api/produits/1)
+    product-service:1e04973f6ede:8081               10 requests
+    product-service:e9c3752b641b:8081               10 requests
+2) Gateway -> stock-service (20 x GET /api/stocks/1)
+    stock-service:59fa6e674d81:8083                 10 requests
+    stock-service:e8cec354d60a:8083                 10 requests
+3) product-service -> stock-service through OpenFeign (20 x GET /api/produits/3)
+    stock-service:59fa6e674d81:8083                 10 calls
+    stock-service:e8cec354d60a:8083                 10 calls
+```
+
+To add more replicas: `docker compose up -d --scale stock-service=3` (registered in Eureka and
+scraped by Prometheus automatically).
+
 ## Project structure
 
 ```
@@ -118,7 +157,8 @@ fournisseur-service/ suppliers, supplier details, business sectors
 facture-service/    invoices; prices lines via product-service, checks suppliers
 reglement-service/  payments, revenue, recovery rate; checks invoices
 operateur-service/  operators (BCrypt passwords) and their invoices
-monitoring/         Prometheus scrape config, Grafana provisioning
+monitoring/         Prometheus scrape config, Grafana provisioning + dashboards
+scripts/            test scripts (load balancing)
 mysql/init.sql      creates one database per service
 docker-compose.yml  full stack
 ```
