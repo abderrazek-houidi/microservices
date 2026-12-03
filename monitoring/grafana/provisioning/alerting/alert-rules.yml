@@ -1,0 +1,150 @@
+# Grafana alert rules (provisioned at startup, visible in Alerting > Alert rules).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: achat-microservices
+    folder: Achat Microservices
+    interval: 10s
+    rules:
+      - uid: achat-instance-down
+        title: Service down (no healthy instance)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # A service seen in the last 2 minutes that has no instance up now (crashed, stopped or
+              # removed from Eureka), or an instance that Prometheus cannot scrape.
+              expr: '(count by (service) (up{job="microservices"} offset 2m) unless count by (service) (up{job="microservices"} == 1)) or count by (service) (up{job="microservices"} == 0)'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.service }} has no healthy instance (stopped or crashed)'
+      - uid: achat-circuit-breaker-open
+        title: Circuit breaker open
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (application, name, instance) (resilience4j_circuitbreaker_state{state="open"})'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.application }} -> {{ $labels.name }} is OPEN on {{ $labels.instance }}: calls are suspended, fallback answers'
+      - uid: achat-high-5xx
+        title: High 5xx error rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (application) (rate(http_server_requests_seconds_count{status=~"5..",uri!~"/actuator.*"}[1m]))'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.2] }
+        noDataState: OK
+        execErrState: Error
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.application }} returns server errors ({{ $values.A }} per second)'
+      - uid: achat-fallbacks
+        title: Fallbacks in use
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (application) (increase({__name__=~"achat_.*fallbacks_total"}[1m]))'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: info
+        annotations:
+          summary: '{{ $labels.application }} answered with a fallback during the last minute (a dependency is failing)'
+      - uid: achat-rate-limited
+        title: Rate limiter rejecting requests
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (application) (rate(http_server_requests_seconds_count{status="429"}[1m]))'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: info
+        annotations:
+          summary: '{{ $labels.application }} rejects requests above 5 per second (HTTP 429)'
