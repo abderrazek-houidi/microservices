@@ -136,12 +136,17 @@ services:
   product-service:
     <<: *spring-service
     build: ./product-service
+    environment:
+      <<: *spring-env
+      AXON_SERVER: axonserver:8124
     deploy:
       replicas: 2
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
     depends_on:
+      axonserver:
+        condition: service_started
       config-server:
         condition: service_healthy
       mysql:

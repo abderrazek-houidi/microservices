@@ -31,6 +31,15 @@ spring:
       micrometer:
         enabled: true
 
+# ---------------------------------------------------------------- CQRS (Axon)
+axon:
+  axonserver:
+    servers: ${AXON_SERVER:localhost:8124}
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+
 # ---------------------------------------------------------------- stock-service address
 # Empty = Eureka name "stock-service", load balanced (correct configuration).
 # To simulate a misconfigured URL: set e.g. http://stock-servise or http://10.255.255.1:8083,
