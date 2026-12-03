@@ -1,6 +1,7 @@
 package tn.fst.achat.product.services;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -46,6 +47,12 @@ public class ProduitServiceImpl implements IProduitService {
     public Produit retrieveProduit(Long produitId) {
         return produitRepository.findById(produitId)
                 .orElseThrow(() -> new ProduitNotFoundException(produitId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Produit> retrieveProduits(Collection<Long> ids) {
+        return produitRepository.findByIdProduitIn(ids);
     }
 
     @Override
