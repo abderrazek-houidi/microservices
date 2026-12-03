@@ -12,6 +12,8 @@ x-spring-service: &spring-service
     DB_USERNAME: ${DB_USERNAME:-achat_user}
     DB_PASSWORD: ${DB_PASSWORD:-achat_pass}
     TZ: Africa/Tunis
+    # Keep every JVM small so the whole stack fits comfortably in Docker Desktop (~3 GB).
+    JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
 
 x-spring-healthcheck: &spring-healthcheck
   interval: 10s
@@ -44,10 +46,16 @@ services:
   axonserver:
     image: axoniq/axonserver:2025.2.14
     container_name: axonserver
+    # Fixed node name: Axon Server stores it with its data and refuses to start if it changes
+    # (by default it is the container id, which changes every time the container is recreated).
+    hostname: axonserver
     restart: unless-stopped
     environment:
+      AXONIQ_AXONSERVER_NAME: axonserver
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
       AXONIQ_AXONSERVER_STANDALONE: "true"
       AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: -Xmx512m
     ports:
       - "8024:8024"   # dashboard
       - "8124:8124"   # gRPC
@@ -98,6 +106,7 @@ services:
     container_name: eureka-server
     environment:
       TZ: Africa/Tunis
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
     ports:
       - "8761:8761"
     healthcheck:
@@ -143,7 +152,8 @@ services:
         condition: service_healthy
 
   # ---------------------------------------------------------------- business services
-  # No container_name / host port: each service runs 2 replicas behind the gateway.
+  # No container_name / host port: services are reached through the gateway.
+  # stock-service runs 2 replicas to demonstrate load balancing (gateway and Feign).
   product-service:
     <<: *spring-service
     build: ./product-service
@@ -151,7 +161,7 @@ services:
       <<: *spring-env
       AXON_SERVER: axonserver:8124
     deploy:
-      replicas: 2
+      replicas: 1
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
@@ -231,6 +241,19 @@ services:
       config-server:
         condition: service_healthy
       mysql:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- frontend
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api-gateway:8080
+    ports:
+      - "4200:8080"
+    depends_on:
+      api-gateway:
         condition: service_healthy
 
 volumes:
