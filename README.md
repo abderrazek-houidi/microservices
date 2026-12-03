@@ -23,6 +23,7 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 | Component | URL | Notes |
 |---|---|---|
 | API Gateway | http://localhost:8080 | Single entry point (`/api/**`) |
+| **Test Lab** | http://localhost:8080/lab/ | Runs every test scenario with visual results |
 | Swagger UI (all services) | http://localhost:8080/swagger-ui.html | Aggregated by the gateway |
 | Eureka dashboard | http://localhost:8761 | Registered instances |
 | Config Server | http://localhost:8888/api-gateway/default | Serves `config-repo/` |
@@ -66,6 +67,38 @@ service that owns the data; the gateway keeps their old URLs so the frontend is 
 Every call to another service goes through a `RemoteServices` / `StockIntegrationService` class
 protected by Retry + CircuitBreaker with a fallback. Every response carries an `X-Instance` header
 with the instance that served it.
+
+## Test Lab
+
+**http://localhost:8080/lab/** (also opened by http://localhost:8080/): a web page served by the
+gateway that runs every test scenario and shows the results, without any terminal command.
+
+- **Live panels** (every 2 s): health of every instance registered in Eureka, state of every
+  circuit breaker (CLOSED / HALF_OPEN / OPEN) and rate limiter permits.
+- **Scenario cards**, each with a request log (HTTP status, time, replica that answered,
+  fallback reason) and a PASS / FAIL verdict:
+
+| Scenario | What it proves |
+|---|---|
+| Normal call | gateway → product-service → stock-service through OpenFeign |
+| Load balancing | requests split between replicas (gateway and Feign), bar charts |
+| Rate limiter | 20 simultaneous requests, extra ones get HTTP 429 |
+| Retry | 3 attempts 500 ms apart (Resilience4j retry events) |
+| Failure 1 - service unavailable | retries, circuit breaker opens, fallback, automatic close |
+| Failure 2 - response time > 5 s | call cut at 5 s, fallback |
+| Failure 3 - corrupted response | invalid data detected, fallback |
+| Failure 4 - misconfigured URL | wrong address pushed into the configuration, fallback, healed after fix |
+| Failure 5 - database down | MySQL container stopped: clean 503, then reconnection without restart |
+| Self-healing | stock-service processes killed: Docker restarts them, calls succeed again |
+| CQRS / Axon | commands, events in Axon Server, projection, queries, rejected commands |
+| Business flow | invoice priced via product-service, payments checked against the invoice |
+
+**Run all scenarios** runs them one after the other and shows a summary table.
+The database and crash scenarios control containers through the Docker socket mounted in the
+gateway (`lab.docker.enabled`, enabled in `docker-compose.yml` only, whitelisted containers).
+
+Code: `api-gateway/src/main/resources/static/lab/` (page) and
+`api-gateway/src/main/java/tn/fst/achat/gateway/lab/` (`LabController`, `DockerControl`).
 
 ## Resilience
 

@@ -5,6 +5,12 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            pool:
+              # Services (Tomcat) close idle keep-alive connections after 20 s: drop them earlier
+              # so the gateway never reuses a closed connection ("Connection reset").
+              max-idle-time: 10s
+              max-life-time: 60s
           globalcors:
             cors-configurations:
               '[/**]':
@@ -185,3 +191,9 @@ springdoc:
 logging:
   level:
     org.springframework.cloud.gateway: INFO
+
+# Test Lab (/lab/): Prometheus proxy and container control for outage scenarios.
+lab:
+  prometheus-url: ${PROMETHEUS_URL:http://localhost:9090}
+  docker:
+    enabled: ${LAB_DOCKER_ENABLED:false}

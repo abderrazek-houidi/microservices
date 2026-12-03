@@ -15,6 +15,11 @@ eureka:
       prometheus.scrape: "true"
 
 spring:
+  flyway:
+    # A service started while MySQL is down keeps retrying every 5 s (instead of up to 2 min)
+    # and starts as soon as the database is back.
+    connect-retries: 120
+    connect-retries-interval: 5s
   cloud:
     loadbalancer:
       # Retries are handled by Resilience4j only (otherwise a 5 s timeout

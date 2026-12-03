@@ -59,6 +59,10 @@ services:
     image: openzipkin/zipkin:3.6.1
     container_name: zipkin
     restart: unless-stopped
+    environment:
+      # In-memory storage: keep the most recent spans only, so Zipkin never runs out of memory.
+      MEM_MAX_SPANS: 20000
+      JAVA_OPTS: -Xms128m -Xmx512m
     ports:
       - "9411:9411"
 
@@ -122,8 +126,15 @@ services:
     <<: *spring-service
     build: ./api-gateway
     container_name: api-gateway
+    environment:
+      <<: *spring-env
+      PROMETHEUS_URL: http://prometheus:9090
+      # Test Lab: lets the page stop / start / crash whitelisted containers (local demo only).
+      LAB_DOCKER_ENABLED: "true"
     ports:
       - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
