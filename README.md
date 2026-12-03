@@ -32,6 +32,15 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 | Axon Server | http://localhost:8024 | Events and commands (CQRS) |
 | MySQL | localhost:3307 | One database per service |
 
+## Business services
+
+| Service | Internal port | Replicas | Gateway paths | Database | Calls |
+|---|---|---|---|---|---|
+| product-service | 8081 | 2 | `/api/produits`, `/api/categories-produits` | product_db | stock-service (Feign) |
+| stock-service | 8083 | 2 | `/api/stocks` | stock_db | — |
+
+Every response carries an `X-Instance` header with the instance that served it.
+
 ## Project structure
 
 ```
@@ -39,6 +48,8 @@ config-repo/        centralised configuration (one file per service + shared app
 config-server/      Spring Cloud Config Server
 eureka-server/      Netflix Eureka registry
 api-gateway/        Spring Cloud Gateway (routes, CORS, fallback, Swagger aggregation)
+product-service/    products + categories, Feign client to stock-service
+stock-service/      stock inventory
 monitoring/         Prometheus scrape config, Grafana provisioning
 mysql/init.sql      creates one database per service
 docker-compose.yml  full stack
