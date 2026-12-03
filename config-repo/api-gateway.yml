@@ -197,3 +197,12 @@ lab:
   prometheus-url: ${PROMETHEUS_URL:http://localhost:9090}
   docker:
     enabled: ${LAB_DOCKER_ENABLED:false}
+
+# Users allowed to send write requests (POST / PUT / PATCH / DELETE) through the gateway.
+# Demo account: admin / achat2026 (stored as a BCrypt hash).
+gateway:
+  security:
+    users:
+      - username: admin
+        password: '{bcrypt}$2a$10$Uv.9svrd9ImLENG.0g65qO.4M7ij9ansQQDYOP9m1TX.iXoI9185m'
+        roles: [ADMIN]
