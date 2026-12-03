@@ -1,0 +1,153 @@
+# API Gateway configuration (served by the config server).
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins:
+                  - http://localhost:4200
+                  - http://localhost:8080
+                allowed-methods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
+                allowed-headers: '*'
+                allow-credentials: true
+          routes:
+            # --- Business APIs: /api/<resource>/** -> lb://<service>/<resource>/**
+            - id: product-service
+              uri: lb://product-service
+              predicates:
+                - Path=/api/produits/**,/api/categories-produits/**,/api/cqrs/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: productService
+                    fallbackUri: forward:/fallback/product-service
+            - id: stock-service
+              uri: lb://stock-service
+              predicates:
+                - Path=/api/stocks/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: stockService
+                    fallbackUri: forward:/fallback/stock-service
+            - id: fournisseur-service
+              uri: lb://fournisseur-service
+              predicates:
+                - Path=/api/fournisseurs/**,/api/secteurs-activite/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: fournisseurService
+                    fallbackUri: forward:/fallback/fournisseur-service
+            - id: facture-service
+              uri: lb://facture-service
+              predicates:
+                - Path=/api/facture/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: factureService
+                    fallbackUri: forward:/fallback/facture-service
+            - id: reglement-service
+              uri: lb://reglement-service
+              predicates:
+                - Path=/api/reglements/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: reglementService
+                    fallbackUri: forward:/fallback/reglement-service
+            - id: operateur-service
+              uri: lb://operateur-service
+              predicates:
+                - Path=/api/operateurs/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: operateurService
+                    fallbackUri: forward:/fallback/operateur-service
+            # --- OpenAPI docs of each service, aggregated in the gateway Swagger UI
+            - id: product-service-docs
+              uri: lb://product-service
+              predicates:
+                - Path=/docs/product-service/**
+              filters:
+                - RewritePath=/docs/product-service/(?<path>.*), /$\{path}
+            - id: stock-service-docs
+              uri: lb://stock-service
+              predicates:
+                - Path=/docs/stock-service/**
+              filters:
+                - RewritePath=/docs/stock-service/(?<path>.*), /$\{path}
+            - id: fournisseur-service-docs
+              uri: lb://fournisseur-service
+              predicates:
+                - Path=/docs/fournisseur-service/**
+              filters:
+                - RewritePath=/docs/fournisseur-service/(?<path>.*), /$\{path}
+            - id: facture-service-docs
+              uri: lb://facture-service
+              predicates:
+                - Path=/docs/facture-service/**
+              filters:
+                - RewritePath=/docs/facture-service/(?<path>.*), /$\{path}
+            - id: reglement-service-docs
+              uri: lb://reglement-service
+              predicates:
+                - Path=/docs/reglement-service/**
+              filters:
+                - RewritePath=/docs/reglement-service/(?<path>.*), /$\{path}
+            - id: operateur-service-docs
+              uri: lb://operateur-service
+              predicates:
+                - Path=/docs/operateur-service/**
+              filters:
+                - RewritePath=/docs/operateur-service/(?<path>.*), /$\{path}
+
+# Gateway-level circuit breaker: only trips when a whole service is down.
+# Timeout is above the 5s business timeout so service-level fallbacks answer first.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 10s
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: product-service
+        url: /docs/product-service/v3/api-docs
+      - name: stock-service
+        url: /docs/stock-service/v3/api-docs
+      - name: fournisseur-service
+        url: /docs/fournisseur-service/v3/api-docs
+      - name: facture-service
+        url: /docs/facture-service/v3/api-docs
+      - name: reglement-service
+        url: /docs/reglement-service/v3/api-docs
+      - name: operateur-service
+        url: /docs/operateur-service/v3/api-docs
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
