@@ -275,6 +275,48 @@ Latest analysis: **quality gate passed**, 0 bugs, 0 vulnerabilities, 0 security 
 0 code smells, 3.4 % duplication, 31 % coverage (configuration classes, DTOs and entities are
 excluded from coverage, see `sonar.coverage.exclusions` in `pom.xml`).
 
+## Assignment checklist
+
+| Requirement | Where |
+|---|---|
+| Config Server (centralised configuration) | `config-server/`, files in `config-repo/` |
+| Eureka Server (discovery) | `eureka-server/`, every service registers (http://localhost:8761) |
+| Business microservices, one database each | 6 services, 6 MySQL databases (`mysql/init.sql`), Flyway migrations |
+| API Gateway (routing) | `api-gateway/`, routes in `config-repo/api-gateway.yml` |
+| Sync communication REST + OpenFeign | `@FeignClient` in product, facture, reglement, operateur services |
+| Swagger | http://localhost:8080/swagger-ui.html (all services) |
+| Postman | `postman/achat-microservices.postman_collection.json` (44 requests, self-checking) |
+| Zipkin + Micrometer | tracing in every service, metrics on `/actuator/prometheus` |
+| Resilience4j in `product-service.yml`: retry 3 × 500 ms, rate limiter 5 / s, circuit breaker | `config-repo/product-service.yml` |
+| Fallback method | `StockIntegrationService#stockFallback`, gateway `FallbackController` |
+| Prometheus + Grafana | `monitoring/`, 3 dashboards, 5 alert rules |
+| 5 failure types (unavailable, > 5 s, wrong data, wrong URL, database down) | see [Failure scenarios](#failure-scenarios), Test Lab |
+| Load balancing between instances, tested | Spring Cloud LoadBalancer, `scripts/load-balancing-test.sh`, Test Lab |
+| CQRS + Axon + MySQL, Axon Server in Docker | `product-service/src/main/java/tn/fst/achat/product/cqrs/`, `axonserver` in `docker-compose.yml` |
+| Commands, events, models / aggregate / projector with `@QueryHandler` / REST | `cqrs/commands`, `cqrs/events`, `cqrs/aggregate`, `cqrs/projection`, `cqrs/api` |
+| Tests and validation | 42 unit tests, Test Lab (12 scenarios), CQRS and load balancing scripts, Postman |
+
+## Where is it in the code
+
+| Question | File |
+|---|---|
+| REST API | `*-service/src/main/java/.../controllers/*Controller.java` (e.g. `product-service/src/main/java/tn/fst/achat/product/controllers/ProduitRestController.java`) |
+| OpenFeign client | `product-service/src/main/java/tn/fst/achat/product/clients/StockClient.java` (also `facture-service/.../clients/ProduitClient.java`, `FournisseurClient.java`) |
+| Load balancer | `lb://` routes in `config-repo/api-gateway.yml` + OpenFeign (Spring Cloud LoadBalancer, from the Eureka client starter) |
+| Resilience4j annotations | `product-service/src/main/java/tn/fst/achat/product/services/StockIntegrationService.java` (`@Retry`, `@CircuitBreaker`), `ProduitRestController#retrieveProduit` (`@RateLimiter`) |
+| Resilience4j settings | `config-repo/product-service.yml` |
+| Fallback | `StockIntegrationService#stockFallback`, `FailureReason` (why it failed), gateway `FallbackController` |
+| Which errors are retried | `product-service/src/main/java/tn/fst/achat/product/resilience/RetryOnTransientFailure.java` |
+| Corrupted response detection | `StockIntegrationService#validate` |
+| Misconfigured URL | `product-service/src/main/java/tn/fst/achat/product/config/StockClientProperties.java`, `clients/StockUrlOverrideInterceptor.java` |
+| Database down handling | `*ExceptionHandler.java` (`handleDatabaseDown`), Hikari settings in `config-repo/*-service.yml` |
+| Micrometer | `micrometer-registry-prometheus` in every `pom.xml`, `management.*` in `config-repo/application.yml`, custom counter in `StockIntegrationService#stockFallback` |
+| Tracing (Zipkin) | `micrometer-tracing-bridge-brave`, `zipkin-reporter-brave`, `feign-micrometer` + `management.tracing` |
+| Aggregate | `product-service/src/main/java/tn/fst/achat/product/cqrs/aggregate/ProductAggregate.java` |
+| Projection + `@QueryHandler` | `product-service/src/main/java/tn/fst/achat/product/cqrs/projection/ProductProjection.java` |
+| Commands / events | `product-service/src/main/java/tn/fst/achat/product/cqrs/commands/`, `product-service/src/main/java/tn/fst/achat/product/cqrs/events/` |
+| Config Server / Eureka / Gateway | `config-server/`, `eureka-server/`, `api-gateway/` |
+
 ## Project structure
 
 ```
@@ -291,6 +333,7 @@ operateur-service/  operators (BCrypt passwords) and their invoices
 frontend/           Angular app served by nginx, /api proxied to the gateway
 monitoring/         Prometheus scrape config, Grafana provisioning + dashboards
 scripts/            test scripts (load balancing, CQRS)
+postman/            Postman collection (run it with the Collection Runner or newman)
 mysql/init.sql      creates one database per service
 docker-compose.yml  full stack
 ```
@@ -306,3 +349,9 @@ docker compose up -d --build      # start everything
 ```
 
 Startup order is handled by health checks: Eureka, then Config Server, then the other services.
+First start takes about 3 minutes; then open the Test Lab (http://localhost:8080/lab/) and click
+**Run all scenarios**, or run the Postman collection:
+
+```bash
+npx newman run postman/achat-microservices.postman_collection.json
+```
