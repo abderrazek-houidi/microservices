@@ -161,6 +161,20 @@ services:
       mysql:
         condition: service_healthy
 
+  fournisseur-service:
+    <<: *spring-service
+    build: ./fournisseur-service
+    deploy:
+      replicas: 1
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8084/actuator/health"]
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+
 volumes:
   mysql-data:
   axon-data:
