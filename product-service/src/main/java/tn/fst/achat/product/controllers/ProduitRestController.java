@@ -14,13 +14,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import tn.fst.achat.product.clients.StockDto;
 import tn.fst.achat.product.dto.ProduitRequest;
 import tn.fst.achat.product.dto.ProduitResponse;
 import tn.fst.achat.product.entities.Produit;
+import tn.fst.achat.product.resilience.StockLookup;
 import tn.fst.achat.product.services.IProduitService;
 import tn.fst.achat.product.services.StockIntegrationService;
 
@@ -28,6 +29,8 @@ import tn.fst.achat.product.services.StockIntegrationService;
 @RequestMapping("/produits")
 @Tag(name = "Produits", description = "Product catalogue")
 public class ProduitRestController {
+
+    private static final StockLookup NOT_ASSIGNED = new StockLookup(null, "NOT_ASSIGNED", null, null);
 
     private final IProduitService produitService;
     private final StockIntegrationService stockIntegrationService;
@@ -45,26 +48,26 @@ public class ProduitRestController {
             @RequestParam(required = false) Float minPrix,
             @RequestParam(required = false) Float maxPrix) {
         return produitService.searchProduits(search, categorieId, minPrix, maxPrix).stream()
-                .map(p -> toResponse(p, null, p.getStockId() == null ? "NOT_ASSIGNED" : null))
+                .map(p -> toResponse(p, p.getStockId() == null ? NOT_ASSIGNED : null))
                 .toList();
     }
 
     @GetMapping("/{produitId}")
-    @Operation(summary = "Get a product with its stock (fetched from stock-service)")
+    @RateLimiter(name = "productApi")
+    @Operation(summary = "Get a product with its stock (fetched from stock-service, protected by Resilience4j)")
     public ProduitResponse retrieveProduit(@PathVariable Long produitId) {
         Produit produit = produitService.retrieveProduit(produitId);
         if (produit.getStockId() == null) {
-            return toResponse(produit, null, "NOT_ASSIGNED");
+            return toResponse(produit, NOT_ASSIGNED);
         }
-        StockDto stock = stockIntegrationService.getStock(produit.getStockId());
-        return toResponse(produit, stock, "AVAILABLE");
+        return toResponse(produit, stockIntegrationService.lookupStock(produit.getStockId()));
     }
 
     @PostMapping
     @Operation(summary = "Create a product")
     public ResponseEntity<ProduitResponse> addProduit(@Valid @RequestBody ProduitRequest request) {
         Produit created = produitService.addProduit(toEntity(request), request.categorieProduitId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(created, null, null));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(created, null));
     }
 
     @PutMapping("/{produitId}")
@@ -72,7 +75,7 @@ public class ProduitRestController {
     public ProduitResponse modifyProduit(@PathVariable Long produitId, @Valid @RequestBody ProduitRequest request) {
         Produit produit = toEntity(request);
         produit.setIdProduit(produitId);
-        return toResponse(produitService.updateProduit(produit, request.categorieProduitId()), null, null);
+        return toResponse(produitService.updateProduit(produit, request.categorieProduitId()), null);
     }
 
     @DeleteMapping("/{produitId}")
@@ -85,14 +88,14 @@ public class ProduitRestController {
     @PutMapping("/{produitId}/stock/{stockId}")
     @Operation(summary = "Assign a product to a stock (the stock is checked in stock-service)")
     public ProduitResponse assignProduitToStock(@PathVariable Long produitId, @PathVariable Long stockId) {
-        return toResponse(produitService.assignProduitToStock(produitId, stockId), null, null);
+        return toResponse(produitService.assignProduitToStock(produitId, stockId), null);
     }
 
     @PutMapping("/{produitId}/categorie/{categorieProduitId}")
     @Operation(summary = "Assign a product to a category")
     public ProduitResponse assignProduitToCategorie(@PathVariable Long produitId,
                                                     @PathVariable Long categorieProduitId) {
-        return toResponse(produitService.assignProduitToCategorie(produitId, categorieProduitId), null, null);
+        return toResponse(produitService.assignProduitToCategorie(produitId, categorieProduitId), null);
     }
 
     private static Produit toEntity(ProduitRequest request) {
@@ -105,12 +108,14 @@ public class ProduitRestController {
         return produit;
     }
 
-    static ProduitResponse toResponse(Produit p, StockDto stock, String stockStatus) {
+    static ProduitResponse toResponse(Produit p, StockLookup lookup) {
         return new ProduitResponse(
                 p.getIdProduit(), p.getCodeProduit(), p.getLibelleProduit(), p.getPrix(),
                 p.getDateCreation(), p.getDateDerniereModification(), p.getStockId(),
                 p.getCategorieProduit() == null ? null : p.getCategorieProduit().getIdCategorieProduit(),
                 p.getCategorieProduit() == null ? null : p.getCategorieProduit().getLibelleCategorie(),
-                stock, stockStatus);
+                lookup == null ? null : lookup.stock(),
+                lookup == null ? null : lookup.status(),
+                lookup == null ? null : lookup.message());
     }
 }

@@ -30,3 +30,46 @@ spring:
             logger-level: basic
       micrometer:
         enabled: true
+
+# ---------------------------------------------------------------- Resilience4j
+resilience4j:
+  # Retry: up to 3 attempts, 500 ms apart.
+  retry:
+    instances:
+      stockService:
+        max-attempts: 3
+        wait-duration: 500ms
+        # Timeouts and 4xx are not retried (see RetryOnTransientFailure).
+        retry-exception-predicate: tn.fst.achat.product.resilience.RetryOnTransientFailure
+        ignore-exceptions:
+          - tn.fst.achat.product.exceptions.StockNotFoundException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+
+  # Circuit breaker: cut calls to stock-service when failures persist.
+  circuitbreaker:
+    instances:
+      stockService:
+        register-health-indicator: true
+        allow-health-indicator-to-fail: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        # Calls slower than 3 s also count against the service.
+        slow-call-duration-threshold: 3s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        ignore-exceptions:
+          - tn.fst.achat.product.exceptions.StockNotFoundException
+
+  # Rate limiter: at most 5 requests per second on GET /produits/{id}.
+  ratelimiter:
+    instances:
+      productApi:
+        register-health-indicator: true
+        allow-health-indicator-to-fail: false
+        limit-for-period: 5
+        limit-refresh-period: 1s
+        timeout-duration: 0

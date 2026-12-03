@@ -5,8 +5,9 @@ import java.time.LocalDate;
 import tn.fst.achat.product.clients.StockDto;
 
 /**
- * @param stock       stock details fetched from stock-service (only on single-product reads)
- * @param stockStatus NOT_ASSIGNED, AVAILABLE or UNAVAILABLE (stock-service could not answer)
+ * @param stock        stock details fetched from stock-service (only on single-product reads)
+ * @param stockStatus  NOT_ASSIGNED, AVAILABLE or UNAVAILABLE (fallback: stock-service could not answer)
+ * @param stockMessage why the stock is unavailable (fallback reason)
  */
 public record ProduitResponse(
         Long idProduit,
@@ -19,5 +20,6 @@ public record ProduitResponse(
         Long categorieProduitId,
         String categorieLibelle,
         StockDto stock,
-        String stockStatus) {
+        String stockStatus,
+        String stockMessage) {
 }
