@@ -232,6 +232,38 @@ Any service can be scaled the same way, e.g. `docker compose up -d --scale produ
 Every JVM is capped (`-Xmx256m`, see `JAVA_TOOL_OPTIONS` in `docker-compose.yml`) so the whole
 stack runs in about 4 GB of Docker memory.
 
+## Code quality
+
+### Unit tests
+
+42 unit tests (JUnit 5, Mockito, AssertJ, Axon test fixture), no Spring context or database needed:
+
+| Service | What is tested |
+|---|---|
+| product-service | `ProductAggregate` business rules (given / when / then), stock response validation, fallback and failure reasons, retry decisions, stock assignment when stock-service is down |
+| facture-service | invoice lines priced with product-service prices and discounts, supplier check, totals rounding |
+| reglement-service | remaining amount, settlement, over-payment and cancelled invoice refused, recovery rate |
+| stock / fournisseur / operateur | search, updates, not-found cases, sector assignment, BCrypt passwords, invoice reassignment |
+
+```bash
+./mvnw test          # coverage report per service: <service>/target/site/jacoco/index.html
+```
+
+### SonarQube
+
+SonarQube runs only when asked (it needs about 2 GB of memory):
+
+```bash
+docker compose stop                                   # optional: free memory first
+docker compose --profile quality up -d sonarqube      # http://localhost:9000 (admin / admin on first login)
+# create a token in SonarQube (My Account > Security), then:
+./mvnw verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.token=<token>
+```
+
+Latest analysis: **quality gate passed**, 0 bugs, 0 vulnerabilities, 0 security hotspots,
+0 code smells, 3.4 % duplication, 31 % coverage (configuration classes, DTOs and entities are
+excluded from coverage, see `sonar.coverage.exclusions` in `pom.xml`).
+
 ## Project structure
 
 ```
