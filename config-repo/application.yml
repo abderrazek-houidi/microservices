@@ -14,6 +14,14 @@ eureka:
     metadata-map:
       prometheus.scrape: "true"
 
+spring:
+  cloud:
+    loadbalancer:
+      # Retries are handled by Resilience4j only (otherwise a 5 s timeout
+      # would be silently retried on another instance and take 10 s).
+      retry:
+        enabled: false
+
 management:
   endpoints:
     web:

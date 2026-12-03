@@ -11,8 +11,10 @@ import tn.fst.achat.product.entities.CategorieProduit;
 import tn.fst.achat.product.entities.Produit;
 import tn.fst.achat.product.exceptions.CategorieProduitNotFoundException;
 import tn.fst.achat.product.exceptions.ProduitNotFoundException;
+import tn.fst.achat.product.exceptions.StockServiceUnavailableException;
 import tn.fst.achat.product.repositories.CategorieProduitRepository;
 import tn.fst.achat.product.repositories.ProduitRepository;
+import tn.fst.achat.product.resilience.StockLookup;
 
 @Service
 @Slf4j
@@ -88,7 +90,11 @@ public class ProduitServiceImpl implements IProduitService {
     public Produit assignProduitToStock(Long produitId, Long stockId) {
         Produit produit = retrieveProduit(produitId);
         // The stock belongs to stock-service: check it exists there before linking it.
-        stockIntegrationService.getStock(stockId);
+        StockLookup lookup = stockIntegrationService.lookupStock(stockId);
+        if (!lookup.isAvailable()) {
+            throw new StockServiceUnavailableException(
+                    "Cannot assign the stock right now: " + lookup.message() + ". Please retry later.");
+        }
         produit.setStockId(stockId);
         log.info("Assigned product {} to stock {}", produitId, stockId);
         return produitRepository.save(produit);
