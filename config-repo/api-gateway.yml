@@ -83,6 +83,12 @@ spring:
                 - Path=/api/chaos/stock/**,/api/chaos/stock
               filters:
                 - RewritePath=/api/chaos/stock(?<path>.*), /chaos$\{path}
+            - id: product-service-chaos
+              uri: lb://product-service
+              predicates:
+                - Path=/api/chaos/product/**,/api/chaos/product
+              filters:
+                - RewritePath=/api/chaos/product(?<path>.*), /chaos$\{path}
             # --- OpenAPI docs of each service, aggregated in the gateway Swagger UI
             - id: product-service-docs
               uri: lb://product-service
