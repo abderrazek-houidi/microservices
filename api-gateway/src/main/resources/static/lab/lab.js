@@ -154,6 +154,7 @@ async function resetChaos() {
 async function cleanStart(out) {
   await resetChaos();
   const r = await post('/lab-api/circuitbreakers/reset');
+  await sleep(1100); // let the rate limiter window (1 s) refill after a previous burst
   out?.step(`Clean start: chaos off, ${(r.json || []).length} circuit breakers reset to CLOSED.`);
 }
 
