@@ -16,6 +16,27 @@ spring:
                 allow-credentials: true
           routes:
             # --- Business APIs: /api/<resource>/** -> lb://<service>/<resource>/**
+            # --- Legacy facture endpoints moved to their owning service (must stay before facture-service)
+            - id: legacy-assign-operateur
+              uri: lb://operateur-service
+              predicates:
+                - Path=/api/facture/assignOperateurToFacture/{op}/{fac}
+              filters:
+                - SetPath=/operateurs/{op}/factures/{fac}
+                - name: CircuitBreaker
+                  args:
+                    name: operateurService
+                    fallbackUri: forward:/fallback/operateur-service
+            - id: legacy-pourcentage-recouvrement
+              uri: lb://reglement-service
+              predicates:
+                - Path=/api/facture/pourcentageRecouvrement/{start}/{end}
+              filters:
+                - SetPath=/reglements/recouvrement/{start}/{end}/pourcentage
+                - name: CircuitBreaker
+                  args:
+                    name: reglementService
+                    fallbackUri: forward:/fallback/reglement-service
             - id: product-service
               uri: lb://product-service
               predicates:

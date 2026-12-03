@@ -34,12 +34,38 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 
 ## Business services
 
-| Service | Internal port | Replicas | Gateway paths | Database | Calls |
+| Service | Port | Replicas | Gateway paths | Database | Calls (OpenFeign) |
 |---|---|---|---|---|---|
-| product-service | 8081 | 2 | `/api/produits`, `/api/categories-produits` | product_db | stock-service (Feign) |
-| stock-service | 8083 | 2 | `/api/stocks` | stock_db | — |
+| product-service | 8081 | 2 | `/api/produits`, `/api/categories-produits`, `/api/cqrs` | product_db | stock-service |
+| stock-service | 8083 | 2 | `/api/stocks` | stock_db | - |
+| fournisseur-service | 8084 | 1 | `/api/fournisseurs`, `/api/secteurs-activite` | fournisseur_db | - |
+| facture-service | 8085 | 1 | `/api/facture` | facture_db | product-service, fournisseur-service |
+| reglement-service | 8086 | 1 | `/api/reglements` | reglement_db | facture-service |
+| operateur-service | 8087 | 1 | `/api/operateurs` | operateur_db | facture-service |
 
-Every response carries an `X-Instance` header with the instance that served it.
+```
+                    +----------------+
+                    |  api-gateway   |
+                    +-------+--------+
+     +----------+-----------+-----------+-------------+--------------+
+     v          v           v           v             v              v
+ product --> stock     fournisseur <-- facture <-- reglement    operateur
+     ^                                   |                          |
+     +-----------------------------------+                          |
+                                         ^--------------------------+
+```
+
+Dependencies only go one way (no cycles). Two endpoints of the original monolith moved to the
+service that owns the data; the gateway keeps their old URLs so the frontend is unchanged:
+
+| Legacy URL | Now handled by |
+|---|---|
+| `PUT /api/facture/assignOperateurToFacture/{op}/{facture}` | operateur-service `PUT /operateurs/{op}/factures/{facture}` |
+| `GET /api/facture/pourcentageRecouvrement/{start}/{end}` | reglement-service `GET /reglements/recouvrement/{start}/{end}/pourcentage` |
+
+Every call to another service goes through a `RemoteServices` / `StockIntegrationService` class
+protected by Retry + CircuitBreaker with a fallback. Every response carries an `X-Instance` header
+with the instance that served it.
 
 ## Resilience
 
@@ -87,7 +113,11 @@ config-server/      Spring Cloud Config Server
 eureka-server/      Netflix Eureka registry
 api-gateway/        Spring Cloud Gateway (routes, CORS, fallback, Swagger aggregation)
 product-service/    products + categories, Feign client to stock-service
-stock-service/      stock inventory
+stock-service/      stock inventory + chaos endpoints (failure simulation)
+fournisseur-service/ suppliers, supplier details, business sectors
+facture-service/    invoices; prices lines via product-service, checks suppliers
+reglement-service/  payments, revenue, recovery rate; checks invoices
+operateur-service/  operators (BCrypt passwords) and their invoices
 monitoring/         Prometheus scrape config, Grafana provisioning
 mysql/init.sql      creates one database per service
 docker-compose.yml  full stack
