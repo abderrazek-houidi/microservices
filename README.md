@@ -1,4 +1,4 @@
-# Achat — Microservices Architecture with Spring Cloud
+# Achat â€” Microservices Architecture with Spring Cloud
 
 Purchasing management application (products, stock, suppliers, invoices, payments, operators)
 built as a Spring Cloud microservices architecture, with resilience, monitoring and CQRS.
@@ -13,7 +13,7 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 | Routing | Spring Cloud Gateway |
 | Communication | REST + OpenFeign, Spring Cloud LoadBalancer |
 | Resilience | Resilience4j (Retry, RateLimiter, CircuitBreaker, TimeLimiter) |
-| Persistence | MySQL — one database per service, Flyway |
+| Persistence | MySQL â€” one database per service, Flyway |
 | CQRS / Event sourcing | Axon Framework 4 + Axon Server |
 | Observability | Micrometer, Prometheus, Grafana, Zipkin |
 | API docs | Swagger (springdoc-openapi) |
@@ -37,9 +37,47 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 | Service | Internal port | Replicas | Gateway paths | Database | Calls |
 |---|---|---|---|---|---|
 | product-service | 8081 | 2 | `/api/produits`, `/api/categories-produits` | product_db | stock-service (Feign) |
-| stock-service | 8083 | 2 | `/api/stocks` | stock_db | � |
+| stock-service | 8083 | 2 | `/api/stocks` | stock_db | — |
 
 Every response carries an `X-Instance` header with the instance that served it.
+
+## Resilience
+
+Calls from product-service to stock-service go through `StockIntegrationService`
+(`product-service/.../services/StockIntegrationService.java`), protected by Resilience4j.
+Settings live in [`config-repo/product-service.yml`](config-repo/product-service.yml).
+
+| Pattern | Setting | Effect |
+|---|---|---|
+| Retry | 3 attempts, 500 ms apart | Transient errors are retried (not timeouts, not 4xx) |
+| Circuit breaker | 50 % failures over 10 calls, open 10 s, 3 test calls | Stops calling a failing service, recovers automatically |
+| Time limit | Feign read timeout 5 s | Responses slower than 5 s are failures |
+| Rate limiter | 5 requests / second on `GET /produits/{id}` | Extra requests get HTTP 429 |
+| Fallback | `stockFallback(...)` | Product returned with `stockStatus: UNAVAILABLE` and the reason |
+| Gateway fallback | `/fallback/{service}` | Clean 503 when a whole service is unreachable |
+
+### Failure scenarios
+
+Failures are simulated through the gateway (applied to every replica):
+
+| # | Failure | Trigger | Result on `GET /api/produits/3` |
+|---|---|---|---|
+| 1 | Service unavailable | `POST /api/chaos/stock?mode=DOWN` | 3 retries, then circuit breaker OPEN, fallback |
+| 2 | Response time > 5 s | `POST /api/chaos/stock?mode=SLOW&delayMs=6000` | Fallback after 5 s (`TIMEOUT`) |
+| 3 | Corrupted response | `POST /api/chaos/stock?mode=CORRUPT` | Response validation fails, fallback (`INVALID_RESPONSE`) |
+| 4 | Misconfigured URL | `POST /api/chaos/product/network?url=http://stock-servise`, or set `clients.stock-service.url-override` in config-repo then `POST /actuator/refresh` | Fallback (`NO_INSTANCE`) |
+| 5 | Database down | `docker compose stop mysql` | HTTP 503 "database temporarily unavailable" within 3 s |
+
+Reset: `DELETE /api/chaos/stock`, `DELETE /api/chaos/product/network`, `docker compose start mysql`.
+
+### Self-healing
+
+| Outage | Recovery (no manual action) |
+|---|---|
+| Database stopped then restarted | Hikari reconnects on the next request (`initialization-fail-timeout: -1`) |
+| Service process crashes | Docker restarts it (`restart: unless-stopped`) and it re-registers in Eureka |
+| Dependency back after failures | Circuit breaker goes OPEN, then HALF_OPEN, then CLOSED automatically |
+| Config server not ready at startup | Clients retry (`spring.cloud.config.fail-fast` + retry) |
 
 ## Project structure
 
