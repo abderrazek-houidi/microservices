@@ -3,6 +3,8 @@
 Purchasing management application (products, stock, suppliers, invoices, payments, operators)
 built as a Spring Cloud microservices architecture, with resilience, monitoring and CQRS.
 
+> **How to run, stop and test everything, and what each folder contains: [docs/GUIDE.md](docs/GUIDE.md)**
+
 ## Stack
 
 | Concern | Technology |
