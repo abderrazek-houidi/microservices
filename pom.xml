@@ -19,6 +19,7 @@
     <description>Purchasing management - Spring Cloud microservices architecture</description>
 
     <modules>
+        <module>config-server</module>
     </modules>
 
     <properties>
