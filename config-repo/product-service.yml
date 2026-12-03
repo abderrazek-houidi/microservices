@@ -31,6 +31,14 @@ spring:
       micrometer:
         enabled: true
 
+# ---------------------------------------------------------------- stock-service address
+# Empty = Eureka name "stock-service", load balanced (correct configuration).
+# To simulate a misconfigured URL: set e.g. http://stock-servise or http://10.255.255.1:8083,
+# then POST /actuator/refresh on product-service (no restart needed).
+clients:
+  stock-service:
+    url-override:
+
 # ---------------------------------------------------------------- Resilience4j
 resilience4j:
   # Retry: up to 3 attempts, 500 ms apart.

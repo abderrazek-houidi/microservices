@@ -14,7 +14,7 @@ public enum FailureReason {
     TIMEOUT("stock-service did not answer within 5 seconds"),
     INVALID_RESPONSE("stock-service returned incorrect or corrupted data"),
     NETWORK("stock-service could not be reached (wrong URL / network error)"),
-    NO_INSTANCE("No stock-service instance is registered in Eureka"),
+    NO_INSTANCE("No instance registered in Eureka under the configured service name (wrong URL or all instances down)"),
     SERVICE_ERROR("stock-service answered with a server error"),
     UNKNOWN("Unexpected error while calling stock-service");
 
