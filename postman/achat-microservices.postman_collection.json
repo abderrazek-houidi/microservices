@@ -1,0 +1,1642 @@
+{
+  "info": {
+    "name": "Achat microservices",
+    "description": "All requests go through the API Gateway ({{gateway}}). Run the whole collection in order (Collection Runner or `npx newman run`): each request checks its own result.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Products (product-service)",
+      "description": "",
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('seed data present', () => pm.expect(pm.response.json().length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search + filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits?search=mouse&categorieId=2&maxPrix=100",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "mouse"
+                },
+                {
+                  "key": "categorieId",
+                  "value": "2"
+                },
+                {
+                  "key": "maxPrix",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('only matching products', () => pm.response.json().forEach(p => pm.expect(p.libelleProduit.toLowerCase()).to.include('mouse')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get product with its stock (Feign -> stock-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/3",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "3"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('stock fetched from stock-service', () => pm.expect(pm.response.json().stockStatus).to.eql('AVAILABLE'));",
+                  "pm.test('X-Instance header', () => pm.expect(pm.response.headers.get('X-Instance')).to.include('product-service'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/produits",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codeProduit\": \"PM-001\",\n  \"libelleProduit\": \"Postman product\",\n  \"prix\": 12.5,\n  \"categorieProduitId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('produitId', pm.response.json().idProduit);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign product to stock 1",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/{{produitId}}/stock/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "{{produitId}}",
+                "stock",
+                "1"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign to unknown stock -> 404 from stock-service",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/{{produitId}}/stock/999",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "{{produitId}}",
+                "stock",
+                "999"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete product",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/{{produitId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "{{produitId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/categories-produits",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "categories-produits"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Stocks (stock-service)",
+      "description": "",
+      "item": [
+        {
+          "name": "List stocks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/stocks",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "stocks"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stocks below minimum",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/stocks/low",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "stocks",
+                "low"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('all below minimum', () => pm.response.json().forEach(s => pm.expect(s.belowMinimum).to.be.true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown stock -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/stocks/999",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "stocks",
+                "999"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Suppliers (fournisseur-service)",
+      "description": "",
+      "item": [
+        {
+          "name": "List suppliers by category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/fournisseurs?categorie=CONVENTIONNE",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "fournisseurs"
+              ],
+              "query": [
+                {
+                  "key": "categorie",
+                  "value": "CONVENTIONNE"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get supplier",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/fournisseurs/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "fournisseurs",
+                "1"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List business sectors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/secteurs-activite",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "secteurs-activite"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Invoices and payments (facture, reglement, operateur)",
+      "description": "",
+      "item": [
+        {
+          "name": "Create invoice (lines priced by product-service, supplier checked)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/facture/add-facture",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "facture",
+                "add-facture"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fournisseurId\": 1,\n  \"detailsFacture\": [\n    {\n      \"produitId\": 1,\n      \"qteCommandee\": 10,\n      \"pourcentageRemise\": 10\n    },\n    {\n      \"produitId\": 3,\n      \"qteCommandee\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const f = pm.response.json();",
+                  "pm.collectionVariables.set('factureId', f.idFacture);",
+                  "pm.test('total = 10x5.5 -10% + 2x25 = 99.5', () => pm.expect(f.montantFacture).to.be.closeTo(99.5, 0.01));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get invoice with supplier (Feign -> fournisseur-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/facture/retrieve-facture/{{factureId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "facture",
+                "retrieve-facture",
+                "{{factureId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('supplier loaded', () => pm.expect(pm.response.json().fournisseurStatus).to.eql('AVAILABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pay 60 (invoice checked in facture-service)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/reglements",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "reglements"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"montantPaye\": 60,\n  \"dateReglement\": \"2026-12-03\",\n  \"factureId\": \"{{factureId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('remaining 39.5', () => pm.expect(pm.response.json().montantRestant).to.be.closeTo(39.5, 0.01));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Over-payment refused -> 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/reglements",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "reglements"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"montantPaye\": 100,\n  \"dateReglement\": \"2026-12-03\",\n  \"factureId\": \"{{factureId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign invoice to operator (legacy URL routed to operateur-service)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/facture/assignOperateurToFacture/1/{{factureId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "facture",
+                "assignOperateurToFacture",
+                "1",
+                "{{factureId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recovery rate (legacy URL routed to reglement-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/facture/pourcentageRecouvrement/2026-11-01/2026-11-30",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "facture",
+                "pourcentageRecouvrement",
+                "2026-11-01",
+                "2026-11-30"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel invoice",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/facture/cancel-facture/{{factureId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "facture",
+                "cancel-facture",
+                "{{factureId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. CQRS with Axon (product-service)",
+      "description": "",
+      "item": [
+        {
+          "name": "CreateProductCommand",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PM-CQRS\",\n  \"libelle\": \"Postman laptop\",\n  \"prix\": 1200,\n  \"quantite\": 10,\n  \"categorie\": \"IT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('cqrsId', pm.response.json().productId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GetProductByIdQuery (read model)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('quantity 10', () => pm.expect(pm.response.json().quantite).to.eql(10));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UpdateProductStockCommand -4",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}/stock",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}",
+                "stock"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -4,\n  \"reason\": \"order\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Business rule: insufficient stock -> 400",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}/stock",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}",
+                "stock"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -100,\n  \"reason\": \"too much\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Event history (event store)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}/events",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}",
+                "events"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('2 events', () => pm.expect(pm.response.json().length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GetAllProductsQuery",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products?search=PM-CQRS",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "PM-CQRS"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty the stock",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}/stock",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}",
+                "stock"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -6,\n  \"reason\": \"clearance\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DeleteProductCommand",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/cqrs/products/{{cqrsId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "cqrs",
+                "products",
+                "{{cqrsId}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Resilience scenarios",
+      "description": "Failure 5 (database down) and the crash / self-healing scenario need to stop containers: use the Test Lab (http://localhost:8080/lab/) or `docker compose stop mysql`.",
+      "item": [
+        {
+          "name": "Failure 1 - stock-service down (chaos)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/stock?mode=DOWN",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "stock"
+              ],
+              "query": [
+                {
+                  "key": "mode",
+                  "value": "DOWN"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "-> fallback answer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/3",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "3"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('degraded answer', () => pm.expect(pm.response.json().stockStatus).to.eql('UNAVAILABLE'));",
+                  "pm.test('3 attempts 500 ms apart before the fallback', () => pm.expect(pm.response.responseTime).to.be.above(900));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset circuit breakers",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/lab-api/circuitbreakers/reset",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "lab-api",
+                "circuitbreakers",
+                "reset"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Failure 2 - stock-service slow (6 s)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/stock?mode=SLOW&delayMs=6000",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "stock"
+              ],
+              "query": [
+                {
+                  "key": "mode",
+                  "value": "SLOW"
+                },
+                {
+                  "key": "delayMs",
+                  "value": "6000"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "-> fallback after 5 s",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "1"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('cut at 5 s', () => pm.expect(pm.response.responseTime).to.be.within(4500, 7500));",
+                  "pm.test('timeout fallback', () => pm.expect(pm.response.json().stockMessage).to.include('5 seconds'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset circuit breakers",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/lab-api/circuitbreakers/reset",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "lab-api",
+                "circuitbreakers",
+                "reset"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Failure 3 - corrupted data",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/stock?mode=CORRUPT",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "stock"
+              ],
+              "query": [
+                {
+                  "key": "mode",
+                  "value": "CORRUPT"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "-> invalid data rejected",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/4",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "4"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('corrupted data detected', () => pm.expect(pm.response.json().stockMessage).to.include('corrupted'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Back to normal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/stock",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "stock"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset circuit breakers",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/lab-api/circuitbreakers/reset",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "lab-api",
+                "circuitbreakers",
+                "reset"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Failure 4 - misconfigured URL",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/product/network?url=http://stock-servise",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "product",
+                "network"
+              ],
+              "query": [
+                {
+                  "key": "url",
+                  "value": "http://stock-servise"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "-> fallback",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/2",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "2"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('wrong address detected', () => pm.expect(pm.response.json().stockMessage).to.include('No instance'));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore configuration",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/chaos/product/network",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "chaos",
+                "product",
+                "network"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset circuit breakers",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/lab-api/circuitbreakers/reset",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "lab-api",
+                "circuitbreakers",
+                "reset"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate limiter: call this request quickly many times (5 / s allowed)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/produits/1",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "api",
+                "produits",
+                "1"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 429', () => pm.expect(pm.response.code).to.be.oneOf([200, 429]));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1200);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
