@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Achat Test Lab</title>
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <h1>Achat microservices &middot; Test Lab</h1>
+      <p class="sub">Runs every test scenario through the API Gateway and shows what happened.</p>
+    </div>
+    <div class="top-actions">
+      <button id="run-all" class="primary">Run all scenarios</button>
+    </div>
+  </div>
+  <nav class="links">
+    <a href="/swagger-ui.html" target="_blank">Swagger</a>
+    <a href="http://localhost:8761" target="_blank">Eureka</a>
+    <a href="http://localhost:3000/d/achat-overview" target="_blank">Grafana overview</a>
+    <a href="http://localhost:3000/d/achat-resilience" target="_blank">Grafana resilience</a>
+    <a href="http://localhost:9411" target="_blank">Zipkin</a>
+    <a href="http://localhost:9090/targets" target="_blank">Prometheus</a>
+    <a href="http://localhost:8024" target="_blank">Axon Server</a>
+    <a href="http://localhost:8888/product-service/default" target="_blank">Config server</a>
+  </nav>
+</header>
+
+<main>
+  <section id="summary" class="panel hidden">
+    <h2>Run all &middot; summary</h2>
+    <table class="summary-table">
+      <thead><tr><th>Scenario</th><th>Verdict</th><th>Result</th><th>Time</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Instances <span class="muted">(Eureka + /actuator/health, refreshed every 2 s)</span></h2>
+      <span id="docker-badge" class="pill"></span>
+    </div>
+    <div id="instances" class="tiles"><p class="muted">Loading&hellip;</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Circuit breakers &amp; rate limiter <span class="muted">(live, per instance)</span></h2>
+    <div id="breakers" class="tiles"><p class="muted">Loading&hellip;</p></div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Scenarios</h2>
+    <div id="scenarios" class="cards"></div>
+  </section>
+</main>
+
+<footer>Achat microservices &middot; Spring Cloud, Resilience4j, Axon &middot; Test Lab served by the API Gateway</footer>
+
+<template id="card-template">
+  <article class="card">
+    <div class="card-head">
+      <div>
+        <span class="group"></span>
+        <h3></h3>
+      </div>
+      <span class="verdict idle">not run</span>
+    </div>
+    <p class="proves"></p>
+    <div class="card-actions">
+      <button class="run">Run</button>
+      <span class="duration muted"></span>
+    </div>
+    <div class="output"></div>
+  </article>
+</template>
+
+<script src="lab.js"></script>
+</body>
+</html>
