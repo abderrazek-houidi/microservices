@@ -197,7 +197,7 @@ Axon Server dashboard: http://localhost:8024
 |---|---|---|
 | Micrometer | Metrics of every service (`/actuator/prometheus`), custom counters `achat.stock.fallbacks` and `achat.remote.fallbacks` | `micrometer-registry-prometheus` in each `pom.xml`, `management.*` in `config-repo/application.yml` |
 | Prometheus | Scrapes every instance found in Eureka (new replicas are picked up automatically) | `monitoring/prometheus/prometheus.yml` (`eureka_sd_configs`) |
-| Grafana | 3 provisioned dashboards (loaded at startup) | `monitoring/grafana/` |
+| Grafana | 3 provisioned dashboards + 5 alert rules (loaded at startup) | `monitoring/grafana/` |
 | Zipkin | One trace per request across gateway and services (Feign calls included) | `micrometer-tracing-bridge-brave`, `management.tracing.*` |
 
 Grafana dashboards (http://localhost:3000, admin / admin):
@@ -205,6 +205,17 @@ Grafana dashboards (http://localhost:3000, admin / admin):
 - **Achat - Microservices overview**: instances up, traffic, p95 latency, HTTP status, requests per replica (load balancing), database connections, JVM
 - **Achat - Resilience (Resilience4j)**: circuit breaker state timeline (CLOSED / HALF_OPEN / OPEN), failure rate, retries, rate limiter, fallbacks by reason
 - **JVM (Micrometer)**: community dashboard 4701
+
+Grafana alert rules (Alerting > Alert rules, folder *Achat Microservices*), provisioned from
+`monitoring/grafana/provisioning/alerting/alert-rules.yml`:
+
+| Alert | Fires when | Severity |
+|---|---|---|
+| Service down (no healthy instance) | a service seen in the last 2 minutes has no instance up | critical |
+| Circuit breaker open | a Resilience4j circuit breaker is OPEN | warning |
+| High 5xx error rate | a service returns more than 0.2 server errors per second for 30 s | warning |
+| Fallbacks in use | a service answered with a fallback during the last minute | info |
+| Rate limiter rejecting requests | requests are rejected with HTTP 429 | info |
 
 ## Load balancing
 
