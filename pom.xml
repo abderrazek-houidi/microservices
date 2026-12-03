@@ -26,6 +26,7 @@
         <module>stock-service</module>
         <module>fournisseur-service</module>
         <module>facture-service</module>
+        <module>reglement-service</module>
     </modules>
 
     <properties>
