@@ -256,8 +256,25 @@ services:
       api-gateway:
         condition: service_healthy
 
+  # ---------------------------------------------------------------- code quality (optional)
+  # Not started by default (needs ~2 GB): docker compose --profile quality up -d sonarqube
+  sonarqube:
+    image: sonarqube:26.10.0.133078-community
+    container_name: sonarqube
+    profiles: ["quality"]
+    environment:
+      # Docker Desktop's default vm.max_map_count is too low for the embedded Elasticsearch checks.
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+
 volumes:
   mysql-data:
   axon-data:
   axon-events:
   grafana-data:
+  sonarqube-data:
+  sonarqube-extensions:

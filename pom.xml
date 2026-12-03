@@ -35,6 +35,15 @@
         <spring-cloud.version>2025.0.3</spring-cloud.version>
         <axon.version>4.12.3</axon.version>
         <springdoc.version>2.10.1</springdoc.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
+
+        <!-- SonarQube (docker compose profile "quality", see README) -->
+        <sonar.host.url>http://localhost:9000</sonar.host.url>
+        <sonar.projectKey>achat-microservices</sonar.projectKey>
+        <sonar.projectName>Achat microservices</sonar.projectName>
+        <!-- Plumbing with no logic: kept out of the coverage figure -->
+        <sonar.coverage.exclusions>**/*Application.java,**/config/**,**/dto/**,**/entities/**,**/clients/*Dto.java,**/exceptions/**,**/lab/**</sonar.coverage.exclusions>
     </properties>
 
     <dependencyManagement>
@@ -68,6 +77,27 @@
 
     <build>
         <plugins>
+            <!-- Test coverage report (target/site/jacoco/jacoco.xml), read by SonarQube -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- JDK 23+ no longer runs annotation processors implicitly: declare Lombok explicitly. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -85,6 +115,11 @@
         </plugins>
         <pluginManagement>
             <plugins>
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>${sonar-maven-plugin.version}</version>
+                </plugin>
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
