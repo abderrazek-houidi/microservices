@@ -7,6 +7,10 @@ x-spring-service: &spring-service
     EUREKA_URL: http://eureka-server:8761/eureka/
     CONFIG_SERVER_URL: http://config-server:8888
     ZIPKIN_URL: http://zipkin:9411/api/v2/spans
+    DB_HOST: mysql
+    DB_PORT: 3306
+    DB_USERNAME: ${DB_USERNAME:-achat_user}
+    DB_PASSWORD: ${DB_PASSWORD:-achat_pass}
     TZ: Africa/Tunis
 
 x-spring-healthcheck: &spring-healthcheck
@@ -125,6 +129,22 @@ services:
       test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
     depends_on:
       config-server:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- business services
+  # No container_name / host port: each service runs 2 replicas behind the gateway.
+  stock-service:
+    <<: *spring-service
+    build: ./stock-service
+    deploy:
+      replicas: 2
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/actuator/health"]
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
 
 volumes:
