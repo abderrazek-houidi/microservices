@@ -1,12 +1,13 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbar } from '@angular/material/toolbar';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
 
 interface NavLink {
   path: string;
@@ -24,12 +25,20 @@ interface NavLink {
     MatSidenavModule,
     MatIcon,
     MatIconButton,
+    MatButton,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Shell {
+  protected readonly auth = inject(AuthService);
+  private readonly injector = inject(Injector);
+
+  protected login(): void {
+    void import('../auth/login-prompt').then(({ openLogin }) => openLogin(this.injector, false).subscribe());
+  }
+
   protected readonly isHandset = toSignal(
     inject(BreakpointObserver)
       .observe('(max-width: 959.98px)')

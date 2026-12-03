@@ -29,6 +29,16 @@
         </button>
       }
       <a routerLink="/" class="brand">Achat</a>
+      <span class="spacer"></span>
+      @if (auth.authorization()) {
+        <button mat-button type="button" class="account" (click)="auth.logout()">
+          <mat-icon>logout</mat-icon> {{ auth.username() }} · Log out
+        </button>
+      } @else {
+        <button mat-button type="button" class="account" (click)="login()">
+          <mat-icon>login</mat-icon> Log in
+        </button>
+      }
     </mat-toolbar>
     <main class="content">
       <router-outlet />

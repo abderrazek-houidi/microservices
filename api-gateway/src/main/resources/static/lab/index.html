@@ -14,6 +14,7 @@
       <p class="sub">Runs every test scenario through the API Gateway and shows what happened.</p>
     </div>
     <div class="top-actions">
+      <button id="login-btn" type="button">Log in</button>
       <button id="run-all" class="primary">Run all scenarios</button>
     </div>
   </div>
@@ -58,6 +59,20 @@
 </main>
 
 <footer>Achat microservices &middot; Spring Cloud, Resilience4j, Axon &middot; Test Lab served by the API Gateway</footer>
+
+<dialog id="login-dialog">
+  <form method="dialog" id="login-form">
+    <h2>Log in</h2>
+    <p class="muted">Write requests (and failure injection) require an account on the API Gateway.</p>
+    <label>Username <input name="username" autocomplete="username" required value="admin"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="login-error" class="login-error hidden">Wrong username or password.</p>
+    <div class="dialog-actions">
+      <button type="button" id="login-cancel">Cancel</button>
+      <button type="submit" class="primary">Log in</button>
+    </div>
+  </form>
+</dialog>
 
 <template id="card-template">
   <article class="card">

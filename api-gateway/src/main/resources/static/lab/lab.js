@@ -5,16 +5,77 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shortId = (id) => String(id || '').replace(/:(\d+)$/, '').split(':').slice(-1)[0].slice(0, 12);
 
+/* ------------------------------------------------------------------ login (gateway security) */
+const AUTH_KEY = 'achat-auth';
+const storage = {
+  get() { try { return sessionStorage.getItem(AUTH_KEY); } catch { return null; } },
+  set(v) { try { v ? sessionStorage.setItem(AUTH_KEY, v) : sessionStorage.removeItem(AUTH_KEY); } catch { /* private mode */ } },
+};
+
+/** Asks for credentials (write requests need a login on the gateway). Resolves true when entered.
+ *  Parallel requests that get a 401 share the same prompt. */
+let pendingLogin = null;
+function askLogin(failedBefore) {
+  if (!pendingLogin) pendingLogin = openLoginDialog(failedBefore).finally(() => { pendingLogin = null; });
+  return pendingLogin;
+}
+
+function openLoginDialog(failedBefore) {
+  const dialog = document.getElementById('login-dialog');
+  const form = document.getElementById('login-form');
+  document.getElementById('login-error').classList.toggle('hidden', !failedBefore);
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      form.removeEventListener('submit', onSubmit);
+      document.getElementById('login-cancel').removeEventListener('click', onCancel);
+      dialog.close();
+      refreshLoginButton();
+      resolve(ok);
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      storage.set('Basic ' + btoa(`${data.get('username')}:${data.get('password')}`));
+      done(true);
+    };
+    const onCancel = () => done(false);
+    form.addEventListener('submit', onSubmit);
+    document.getElementById('login-cancel').addEventListener('click', onCancel);
+    dialog.showModal();
+    form.password.focus();
+  });
+}
+
+function refreshLoginButton() {
+  const btn = document.getElementById('login-btn');
+  const auth = storage.get();
+  btn.textContent = auth ? `${atob(auth.slice(6)).split(':')[0]} · log out` : 'Log in';
+}
+
+document.getElementById('login-btn').addEventListener('click', async () => {
+  if (storage.get()) storage.set(null); else await askLogin(false);
+  refreshLoginButton();
+});
+
 /* ------------------------------------------------------------------ http */
-async function req(method, url, body) {
+async function req(method, url, body, retried = false) {
   const t0 = performance.now();
   let status = 0, json = null, text = '', instance = null;
   try {
+    const headers = body ? { 'Content-Type': 'application/json' } : {};
+    const auth = storage.get();
+    if (auth) headers.Authorization = auth;
     const res = await fetch(url, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 401 && !retried) {
+      // Protected by the gateway: ask for a login once, then replay the request.
+      const hadCredentials = !!auth;
+      if (hadCredentials) storage.set(null);
+      if (await askLogin(hadCredentials)) return req(method, url, body, true);
+    }
     status = res.status;
     instance = res.headers.get('X-Instance');
     text = await res.text();
@@ -529,6 +590,7 @@ document.getElementById('run-all').addEventListener('click', async () => {
 });
 
 /* ------------------------------------------------------------------ start */
+refreshLoginButton();
 (async () => {
   const d = await get('/lab-api/docker');
   const badge = document.getElementById('docker-badge');

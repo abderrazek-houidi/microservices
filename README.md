@@ -22,7 +22,7 @@ built as a Spring Cloud microservices architecture, with resilience, monitoring 
 
 | Component | URL | Notes |
 |---|---|---|
-| API Gateway | http://localhost:8080 | Single entry point (`/api/**`) |
+| API Gateway | http://localhost:8080 | Single entry point (`/api/**`), login for writes: admin / achat2026 |
 | **Frontend** | http://localhost:4200 | Angular app (CRUD, search box and filters on every list) |
 | **Test Lab** | http://localhost:8080/lab/ | Runs every test scenario with visual results |
 | Swagger UI (all services) | http://localhost:8080/swagger-ui.html | Aggregated by the gateway |
@@ -68,6 +68,27 @@ service that owns the data; the gateway keeps their old URLs so the frontend is 
 Every call to another service goes through a `RemoteServices` / `StockIntegrationService` class
 protected by Retry + CircuitBreaker with a fallback. Every response carries an `X-Instance` header
 with the instance that served it.
+
+## Security
+
+The API Gateway is the single entry point, so security is enforced there
+(`api-gateway/src/main/java/tn/fst/achat/gateway/security/SecurityConfig.java`, Spring Security WebFlux):
+
+| Request | Access |
+|---|---|
+| `GET` / `HEAD` (lists, details, Swagger, Test Lab page, frontend) | public |
+| `POST` / `PUT` / `PATCH` / `DELETE` on `/api/**` | **login required** (HTTP Basic, role ADMIN) |
+| Failure injection `/api/chaos/**`, Test Lab actions `/lab-api/**` (container control) | **login required** |
+| Calls between microservices (OpenFeign) | do not go through the gateway |
+
+- Demo account: **admin / achat2026**. Users are defined in `config-repo/api-gateway.yml`, the
+  password stored as a BCrypt hash (`{bcrypt}$2a$10$...`).
+- Stateless: credentials are checked on every request, no session or cookie (so CSRF does not apply).
+- Unauthenticated writes get `401` without `WWW-Authenticate`, so browsers do not show their own
+  popup: the frontend and the Test Lab show a login form on the first write and replay the request.
+- Swagger UI: **Authorize** button. Postman: credentials set on the collection (`{{username}}` /
+  `{{password}}`); folder *0. Gateway security* checks that writes without a login are refused.
+- Operator passwords (operateur-service) are also stored as BCrypt hashes.
 
 ## Frontend
 
@@ -282,10 +303,10 @@ excluded from coverage, see `sonar.coverage.exclusions` in `pom.xml`).
 | Config Server (centralised configuration) | `config-server/`, files in `config-repo/` |
 | Eureka Server (discovery) | `eureka-server/`, every service registers (http://localhost:8761) |
 | Business microservices, one database each | 6 services, 6 MySQL databases (`mysql/init.sql`), Flyway migrations |
-| API Gateway (routing) | `api-gateway/`, routes in `config-repo/api-gateway.yml` |
+| API Gateway (routing and security) | `api-gateway/`, routes in `config-repo/api-gateway.yml`, login for write requests (see [Security](#security)) |
 | Sync communication REST + OpenFeign | `@FeignClient` in product, facture, reglement, operateur services |
 | Swagger | http://localhost:8080/swagger-ui.html (all services) |
-| Postman | `postman/achat-microservices.postman_collection.json` (44 requests, self-checking) |
+| Postman | `postman/achat-microservices.postman_collection.json` (47 requests, self-checking) |
 | Zipkin + Micrometer | tracing in every service, metrics on `/actuator/prometheus` |
 | Resilience4j in `product-service.yml`: retry 3 × 500 ms, rate limiter 5 / s, circuit breaker | `config-repo/product-service.yml` |
 | Fallback method | `StockIntegrationService#stockFallback`, gateway `FallbackController` |
@@ -316,6 +337,7 @@ excluded from coverage, see `sonar.coverage.exclusions` in `pom.xml`).
 | Projection + `@QueryHandler` | `product-service/src/main/java/tn/fst/achat/product/cqrs/projection/ProductProjection.java` |
 | Commands / events | `product-service/src/main/java/tn/fst/achat/product/cqrs/commands/`, `product-service/src/main/java/tn/fst/achat/product/cqrs/events/` |
 | Config Server / Eureka / Gateway | `config-server/`, `eureka-server/`, `api-gateway/` |
+| Gateway security | `api-gateway/.../security/SecurityConfig.java`, users in `config-repo/api-gateway.yml` |
 
 ## Project structure
 
