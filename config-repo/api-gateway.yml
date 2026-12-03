@@ -76,6 +76,13 @@ spring:
                   args:
                     name: operateurService
                     fallbackUri: forward:/fallback/operateur-service
+            # --- Failure simulation (used by the Test Lab)
+            - id: stock-service-chaos
+              uri: lb://stock-service
+              predicates:
+                - Path=/api/chaos/stock/**,/api/chaos/stock
+              filters:
+                - RewritePath=/api/chaos/stock(?<path>.*), /chaos$\{path}
             # --- OpenAPI docs of each service, aggregated in the gateway Swagger UI
             - id: product-service-docs
               uri: lb://product-service
